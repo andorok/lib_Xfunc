@@ -16,10 +16,11 @@ CTcpServ::~CTcpServ()
 }
 
 // General constructor
-CTcpServ::CTcpServ(uint32_t port) :
+CTcpServ::CTcpServ(uint32_t port, int dbg_flg) :
     CTcpSock()
 {
     m_port = port;
+    m_dbg_flg = dbg_flg;
     
     for (int i = 0; i < MAX_CLIENTS; i++)
     {
@@ -35,6 +36,7 @@ CTcpServ::CTcpServ() :
     CTcpSock()
 {
     m_port = DEFAULT_PORT;
+    m_dbg_flg = 0;
 
     for (int i = 0; i < MAX_CLIENTS; i++)
     {
@@ -58,7 +60,8 @@ int32_t CTcpServ::set_client_service(unsigned int (*func) (void*), void* user_da
 {
     m_client_service = func;
     m_user_data = user_data;
-    printf("CTcpServ:: set Client Function\n");
+    if(m_dbg_flg)
+        printf("CTcpServ:: set Client Function\n");
     return 0;
 }
 
@@ -70,10 +73,11 @@ int32_t CTcpServ::open()
     m_sd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP); // AF_INET - address family
 #endif
     if (m_sd < 0){
-        printf("CTcpServ:: [-]Socket error");
+        printf("CTcpServ:: [-] Socket error");
         return -1;
     }
-    printf("CTcpServ:: [+]TCP server socket created %d.\n", m_sd);
+    if (m_dbg_flg)
+        printf("CTcpServ:: [+] TCP server socket created %d.\n", m_sd);
 
     // SO_REUSEADDR - позволяет сокету принудительно привязаться к порту, используемому другим сокетом
     int one = 1; 
@@ -90,17 +94,18 @@ int32_t CTcpServ::open()
     srv_addr.sin_addr.s_addr = INADDR_ANY;//inet_addr(ip);
 
     if(::bind(m_sd, (struct sockaddr*)&srv_addr, sizeof(sockaddr_in)) == SOCKET_ERROR){
-        printf("CTcpServ:: [-] Bind error: \n");
-        printf(" %s (%d)\n", strerror(errno), errno);
+        printf("CTcpServ:: [-] Bind error:  %s (%d)\n", strerror(errno), errno);
         return SOCKET_ERROR;
     }
-    printf("CTcpServ:: [+]Bind to the port number: %d\n", m_port);
+    if (m_dbg_flg)
+        printf("CTcpServ:: [+]Bind to the port number: %d\n", m_port);
 
     if(::listen(m_sd, MAX_CLIENTS) == SOCKET_ERROR) {
-        printf("CTcpServ:: [-]Listen error");
+        printf("CTcpServ:: [-] Listen error");
         return SOCKET_ERROR;
     }
-    printf("CTcpServ:: Listening...\n");
+    if (m_dbg_flg)
+        printf("CTcpServ:: Listening...\n");
 
     // zeroed client services
     //for(int i = 0; i < MAX_CLIENTS; i++)
@@ -120,7 +125,8 @@ int32_t CTcpServ::close()
             m_client_threads[i].close();
             m_params[i].client_idx = -1;
             m_params[i].tcp_server = nullptr;
-            printf("\n CTcpServ:: client thread %d closed\n", i);
+            if (m_dbg_flg)
+                printf("\n CTcpServ:: client thread %d closed\n", i);
         }
     }
     CTcpSock::close();
@@ -138,9 +144,11 @@ int32_t CTcpServ::connect(int client_idx)
     m_client_sd[client_idx] = ::accept(m_sd, (struct sockaddr*)&client_addr, &addr_size);
 
     //int port = client_addr[client_idx].sin_port;
-    printf("CTcpServ:: [+] Client Port = %d\n", client_addr.sin_port);
+    if (m_dbg_flg)
+        printf("CTcpServ:: [+] Client Port = %d\n", client_addr.sin_port);
 
-    printf("CTcpServ:: [+]Client connected.\n");
+    if (m_dbg_flg)
+        printf("CTcpServ:: [+]Client connected.\n");
     // устанавливаем посылку без ожидания доставки (для скорости)
     int flag = 1;
     setsockopt(m_client_sd[client_idx], IPPROTO_TCP, TCP_NODELAY, (char *) &flag, sizeof(int));
@@ -159,7 +167,8 @@ int32_t CTcpServ::connect(int client_idx)
     tv.tv_sec = 10;//timeout_in_seconds;
     tv.tv_usec = 0;
     setsockopt(m_client_sd[client_idx], SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv);
-    printf("+++++ CTcpServ:: server: got connection from %s\n", s);
+    if (m_dbg_flg)
+        printf("+++++ CTcpServ:: server: got connection from %s\n", s);
     // Есть соединение с клиентом -----------------------------------
 
     // start new client service
@@ -169,12 +178,13 @@ int32_t CTcpServ::connect(int client_idx)
     m_client_threads[client_idx].create(m_client_service, &params);
 
     m_clients++;
-    printf("+++++ CTcpServ:: Add client = %d\n", m_clients);
+    if (m_dbg_flg)
+        printf("+++++ CTcpServ:: Add client = %d\n", m_clients);
 
     return 0;
 }
 
-int32_t CTcpServ::connect2(bool* stop_flag, int dbg_flg)
+int32_t CTcpServ::connect2(bool* stop_flag)
 {
     if (m_clients >= MAX_CLIENTS)
         return 2;
@@ -198,7 +208,7 @@ int32_t CTcpServ::connect2(bool* stop_flag, int dbg_flg)
         if (retval != 0)
             // Maximum wait time is expired.
             break;
-        if(dbg_flg)
+        if (m_dbg_flg)
             printf(" CTcpServ:: select timeout %d sec.\r", nsel++);
     }
     if (retval == 0)
@@ -207,8 +217,7 @@ int32_t CTcpServ::connect2(bool* stop_flag, int dbg_flg)
     if (retval == -1)
     {
         //perror("select()");
-        printf("CTcpServ:: [-] Select error: \n");
-        printf(" %s (%d)\n", strerror(errno), errno);
+        printf("CTcpServ:: [-] Select error: %s (%d)\n", strerror(errno), errno);
         return -1;
     }
     //else
@@ -225,7 +234,8 @@ int32_t CTcpServ::connect2(bool* stop_flag, int dbg_flg)
             m_client_threads[i].close();
             m_params[i].client_idx = -1;
             m_params[i].tcp_server = nullptr;
-            printf("\n CTcpServ:: client thread %d closed\n", i);
+            if (m_dbg_flg)
+                printf("\n CTcpServ:: client thread %d closed\n", i);
         }
     }
 
@@ -237,14 +247,16 @@ int32_t CTcpServ::connect2(bool* stop_flag, int dbg_flg)
             break;
         }
     }
-    printf("\n CTcpServ:: client index %d\n", client_idx);
+    if (m_dbg_flg)
+        printf("\n CTcpServ:: client index %d\n", client_idx);
 
     //printf("\n");
     // Check is there any incoming request/active in the fd_set structure
     // Zero mean no, else
     if (FD_ISSET(m_sd, &fds) != 0)
     {
-        printf("CTcpServ:: Accepting...\n");
+        if (m_dbg_flg)
+            printf("CTcpServ:: Accepting...\n");
         sockaddr_in client_addr;
         memset(&client_addr, 0, sizeof(client_addr));
         //int len = sizeof(client_addr);
@@ -252,9 +264,11 @@ int32_t CTcpServ::connect2(bool* stop_flag, int dbg_flg)
         m_client_sd[client_idx] = ::accept(m_sd, (struct sockaddr*)&client_addr, &addr_size);
 
         //int port = client_addr[client_idx].sin_port;
-        printf("CTcpServ:: [+] Client Port = %d\n", client_addr.sin_port);
+        if (m_dbg_flg)
+            printf("CTcpServ:: [+] Client Port = %d\n", client_addr.sin_port);
 
-        printf("CTcpServ:: [+]Client connected.\n");
+        if (m_dbg_flg)
+            printf("CTcpServ:: [+]Client connected.\n");
         // устанавливаем посылку без ожидания доставки (для скорости)
         int flag = 1;
         setsockopt(m_client_sd[client_idx], IPPROTO_TCP, TCP_NODELAY, (char*)&flag, sizeof(int));
@@ -273,7 +287,8 @@ int32_t CTcpServ::connect2(bool* stop_flag, int dbg_flg)
         tv.tv_sec = 10;//timeout_in_seconds;
         tv.tv_usec = 0;
         setsockopt(m_client_sd[client_idx], SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv);
-        printf("CTcpServ:: server: got connection from %s:%d\n", s, m_port);
+        if (m_dbg_flg)
+            printf("CTcpServ:: server: got connection from %s:%d\n", s, m_port);
         // Есть соединение с клиентом -----------------------------------
 
         // start new client service
@@ -284,7 +299,8 @@ int32_t CTcpServ::connect2(bool* stop_flag, int dbg_flg)
         m_client_threads[client_idx].create(m_client_service, &m_params[client_idx]);
 
         m_clients++;
-        printf("CTcpServ:: Add client %d -> Total clients %d\n", client_idx, m_clients);
+        if (m_dbg_flg)
+            printf("CTcpServ:: Add client %d -> Total clients %d\n", client_idx, m_clients);
     }
     return 0;
 }
@@ -298,12 +314,14 @@ int32_t CTcpServ::disconnect(int client_idx)
 #endif
         return -1;
 
-    printf("CTcpServ::disconnect: Close Client %d\n", client_idx);
+    if (m_dbg_flg)
+        printf("CTcpServ::disconnect: Close Client %d\n", client_idx);
 
     m_client_sd[client_idx] = INVALID_SOCKET;
 
     m_clients--;
-    printf("+++++ CTcpServ:: Minus client %d -> Total clients %d\n", client_idx, m_clients);
+    if (m_dbg_flg)
+        printf("+++++ CTcpServ:: Minus client %d -> Total clients %d\n", client_idx, m_clients);
 
     //m_hThread_service[client_idx] = 0;
     //printf("CTcpServ:: Close m_hThread_service[%d] = %d\n", client_idx, (pthread_t)m_hThread_service[client_idx]);
@@ -365,14 +383,15 @@ int32_t CTcpServ::send_all(int client_idx, void* buf, int len)
         cnt = ::send(m_client_sd[client_idx], data, size, 0);
         if (cnt == -1)
         {  // Ощибка EAGAIN может возникать при неблокирующем соединении, тогда надо просто повторить
-            printf("    CTcpServ::%s: %s (%d)\r", __func__, strerror(errno), errno);
+                printf("CTcpServ::%s: [-] send error: %s (%d)\n", __func__, strerror(errno), errno);
             if(errno != EAGAIN)
                 return SOCKET_ERROR;
         }
         else
         {
             total += cnt;
-            printf("    CTcpServ::%s: data portion %d of %d (total %d of %d)\n", __func__, cnt, size, total, len);
+            if (m_dbg_flg)
+                printf("    CTcpServ::%s: data portion %d of %d (total %d of %d)\n", __func__, cnt, size, total, len);
             data += cnt;
             size -= cnt;
         }
@@ -392,7 +411,7 @@ int32_t CTcpServ::recv_all(int client_idx, void* buf, int len)
         cnt = ::recv(m_client_sd[client_idx], data, size, 0);
         if (cnt == -1)
         {
-            printf(" %s (%d)\n", strerror(errno), errno);
+            printf("CTcpServ::%s: [-] recv error: %s (%d)\n", __func__, strerror(errno), errno);
             return SOCKET_ERROR;
         }
         if (cnt == 0)

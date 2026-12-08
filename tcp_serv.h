@@ -46,7 +46,8 @@ typedef struct CLIENT_PARAMS {
 
 class CTcpServ : public CTcpSock
 {
-    uint32_t m_port;        // порт сервера
+    int m_dbg_flg;        // отображать отладочную печать
+    uint32_t m_port;    // порт сервера
 #ifdef __linux__
     int      m_client_sd[MAX_CLIENTS];   // clients sockets
     void* (*m_client_service)(void* pParams); // указатель на внешнюю функцию, вызываемую из потоки обслуживани€€ клиента
@@ -65,7 +66,7 @@ class CTcpServ : public CTcpSock
     void* m_user_data;         // pointer to user data
 
 public:
-    CTcpServ(uint32_t port);
+    CTcpServ(uint32_t port, int dbg_flg);
     CTcpServ();
     ~CTcpServ();
 
@@ -79,7 +80,7 @@ public:
 #endif
 
     int32_t connect(int client_idx);
-    int32_t connect2(bool* stop_flag, int dbg_flg = 0);
+    int32_t connect2(bool* stop_flag);
     int32_t disconnect(int client_idx);
 
     int32_t recv(int client_idx, void* buf, uint32_t size);
